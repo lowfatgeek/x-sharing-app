@@ -1,0 +1,13 @@
+---
+import ErrorView from '../components/ErrorView.astro';
+import { getSettings } from '../lib/db/index.ts';
+
+Astro.response.status = 404;
+const settings = getSettings();
+---
+
+<ErrorView
+  title="Page not found"
+  message="The page you requested could not be found."
+  settings={settings}
+/>

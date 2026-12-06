@@ -1,0 +1,429 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminHeader from '../../components/AdminHeader.astro';
+import { getSettings, listAdminResources } from '../../lib/db/index.ts';
+import { getSiteUrl } from '../../lib/env.ts';
+
+const toggleResult = Astro.getActionResult(actions.admin.togglePublish);
+const deleteResult = Astro.getActionResult(actions.admin.deleteResource);
+const actionError = toggleResult?.error?.message ?? deleteResult?.error?.message ?? '';
+
+const settings = getSettings();
+const resources = listAdminResources();
+const siteUrl = getSiteUrl();
+const missingHandle = !settings.x_handle.trim();
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+---
+
+<BaseLayout title={`Resources — ${settings.site_name}`} settings={settings} noindex={true}>
+  <AdminHeader settings={settings} active="resources" />
+
+  <main class="container-admin admin-main">
+    <div class="admin-top">
+      <div>
+        <p class="eyebrow">Admin</p>
+        <h1 class="admin-title">
+          Resources<span class="accent-dot">.</span>
+        </h1>
+      </div>
+      <a href="/admin/new" class="btn btn-primary">New resource</a>
+    </div>
+
+    {missingHandle && (
+      <div class="notice-panel" role="region" aria-label="Setup required">
+        <p class="notice-text">
+          Set your X handle in Settings before creating or publishing resources.
+        </p>
+        <a href="/admin/settings" class="btn btn-outline">Open settings</a>
+      </div>
+    )}
+
+    {actionError && (
+      <div class="notice-panel notice-error" role="status">
+        <p class="notice-text">{actionError}</p>
+      </div>
+    )}
+
+    <p class="sr-only" role="status" data-copy-status></p>
+
+    {resources.length === 0 ? (
+      <section class="admin-panel empty-panel">
+        <h2 class="empty-headline">No resources yet.</h2>
+        <p class="empty-sub">Create your first share-to-unlock resource page.</p>
+        <a href="/admin/new" class="btn btn-primary">New resource</a>
+      </section>
+    ) : (
+      <section class="admin-panel table-panel" aria-label="Resource list">
+        <div class="table-head" aria-hidden="true">
+          <span>Title</span>
+          <span>Status</span>
+          <span>Views</span>
+          <span>Unlocks</span>
+          <span>Updated</span>
+          <span>Actions</span>
+        </div>
+
+        <ul class="resource-rows">
+          {resources.map((resource) => {
+            const publicUrl = `${siteUrl}/r/${resource.slug}`;
+            const isPublished = resource.status === 'published';
+            return (
+              <li class="resource-row">
+                <div class="col-title">
+                  <a href={`/admin/${resource.id}/edit`} class="row-title-link">
+                    {resource.title}
+                  </a>
+                  <span class="row-slug">/r/{resource.slug}</span>
+                </div>
+
+                <div class="col-status">
+                  <span class={isPublished ? 'tag tag-accent' : 'tag tag-neutral'}>
+                    {isPublished ? 'Published' : 'Draft'}
+                  </span>
+                </div>
+
+                <div class="col-metric">
+                  <span class="metric-label">Views</span>
+                  <span class="metric-value">{resource.views}</span>
+                </div>
+
+                <div class="col-metric">
+                  <span class="metric-label">Unlocks</span>
+                  <span class="metric-value">{resource.unlocks}</span>
+                </div>
+
+                <div class="col-date">
+                  <span class="metric-label">Updated</span>
+                  <span class="metric-value">{formatDate(resource.updated_at)}</span>
+                </div>
+
+                <div class="col-actions">
+                  <a href={`/admin/${resource.id}/edit`} class="ghost-link">
+                    Edit
+                  </a>
+
+                  <input
+                    type="text"
+                    readonly
+                    value={publicUrl}
+                    class="copy-url-fallback"
+                    aria-label={`Public URL for ${resource.title}`}
+                    data-copy-fallback
+                  />
+                  <button
+                    type="button"
+                    class="ghost-link copy-btn"
+                    data-copy-url={publicUrl}
+                    hidden
+                  >
+                    Copy link
+                  </button>
+
+                  <form method="POST" action={actions.admin.togglePublish} class="inline-form">
+                    <input type="hidden" name="id" value={resource.id} />
+                    <input
+                      type="hidden"
+                      name="targetStatus"
+                      value={isPublished ? 'draft' : 'published'}
+                    />
+                    <button type="submit" class="ghost-link">
+                      {isPublished ? 'Unpublish' : 'Publish'}
+                    </button>
+                  </form>
+
+                  <details class="delete-details">
+                    <summary class="ghost-link ghost-danger">Delete</summary>
+                    <div class="delete-confirm-box">
+                      <p class="delete-confirm-text">
+                        Delete "{resource.title}" and its files?
+                      </p>
+                      <form method="POST" action={actions.admin.deleteResource} class="inline-form">
+                        <input type="hidden" name="id" value={resource.id} />
+                        <button type="submit" class="btn btn-destructive btn-compact">
+                          Confirm delete
+                        </button>
+                      </form>
+                    </div>
+                  </details>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </main>
+</BaseLayout>
+
+<script>
+  import '../../scripts/admin-list.ts';
+</script>
+
+<style>
+  .admin-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  .admin-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-8);
+  }
+
+  .admin-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -1px;
+  }
+
+  .admin-panel {
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+  }
+
+  .notice-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    margin-bottom: var(--space-6);
+    background-color: var(--card);
+    border: 1px solid var(--primary-border);
+    border-radius: var(--radius-card);
+  }
+
+  .notice-error {
+    border-color: var(--error-text);
+  }
+
+  .notice-error .notice-text {
+    color: var(--error-text);
+  }
+
+  .notice-text {
+    margin: 0;
+    font-size: 14px;
+    color: var(--foreground);
+  }
+
+  .empty-panel {
+    padding: var(--space-10) var(--space-6);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .empty-headline {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .empty-sub {
+    margin: 0 0 var(--space-2);
+    font-size: 14px;
+    color: var(--muted-foreground);
+  }
+
+  .table-head {
+    display: none;
+  }
+
+  .resource-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .resource-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border-bottom: 1px solid var(--border);
+    transition: background-color var(--duration) ease;
+  }
+
+  .resource-row:last-child {
+    border-bottom: none;
+  }
+
+  .resource-row:hover {
+    background-color: var(--secondary);
+  }
+
+  @media (min-width: 1000px) {
+    .table-head {
+      display: grid;
+      grid-template-columns: minmax(220px, 2fr) 110px 80px 80px 120px minmax(260px, 1.5fr);
+      gap: var(--space-4);
+      padding: var(--space-4) var(--space-6);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+    }
+
+    .resource-row {
+      grid-template-columns: minmax(220px, 2fr) 110px 80px 80px 120px minmax(260px, 1.5fr);
+      align-items: center;
+      gap: var(--space-4);
+      padding: var(--space-4) var(--space-6);
+    }
+  }
+
+  .col-title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .row-title-link {
+    font-weight: 600;
+    color: var(--foreground);
+    word-break: break-word;
+  }
+
+  .row-title-link:hover {
+    color: var(--primary);
+  }
+
+  .row-slug {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-tertiary);
+    word-break: break-all;
+  }
+
+  .col-metric,
+  .col-date {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  @media (min-width: 1000px) {
+    .metric-label {
+      display: none;
+    }
+  }
+
+  .metric-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--foreground);
+  }
+
+  .col-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .inline-form {
+    margin: 0;
+    display: inline-flex;
+  }
+
+  .ghost-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .ghost-link:hover {
+    color: var(--primary);
+  }
+
+  .ghost-danger:hover {
+    color: var(--error-text);
+  }
+
+  .copy-url-fallback {
+    width: 180px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 var(--space-2);
+    background-color: var(--background);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+
+  .delete-details {
+    position: relative;
+  }
+
+  .delete-details summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .delete-confirm-box {
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+    background-color: var(--background);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-control);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .delete-confirm-text {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+
+  .btn-compact {
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    font-size: 11px;
+  }
+</style>

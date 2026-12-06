@@ -1,0 +1,127 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PublicHeader from '../components/PublicHeader.astro';
+import PublicFooter from '../components/PublicFooter.astro';
+import ResourceCard from '../components/ResourceCard.astro';
+import { getSettings, listPublishedResources } from '../lib/db/index.ts';
+import { getSiteUrl } from '../lib/env.ts';
+import { getStorage } from '../lib/storage.ts';
+
+const settings = getSettings();
+const resources = listPublishedResources();
+const storage = getStorage();
+const canonicalUrl = `${getSiteUrl()}/`;
+const firstCover = resources[0]?.cover_image
+  ? storage.getPublicImageUrl(resources[0].cover_image)
+  : undefined;
+---
+
+<BaseLayout
+  title={settings.site_name}
+  description={settings.gallery_intro || settings.site_name}
+  canonicalUrl={canonicalUrl}
+  ogImage={firstCover}
+  settings={settings}
+>
+  <PublicHeader settings={settings} />
+
+  <main class="container-public gallery-main">
+    {
+      settings.gallery_intro.trim() && (
+        <div class="reading-col gallery-intro-wrap">
+          <p class="gallery-intro">{settings.gallery_intro}</p>
+        </div>
+      )
+    }
+
+    {
+      resources.length === 0 ? (
+        <section class="empty-state" aria-label="Resources">
+          <h1 class="empty-headline">No resources yet.</h1>
+          {settings.x_handle && (
+            <p class="empty-sub">
+              Follow @{settings.x_handle} on X for upcoming creator resources.
+            </p>
+          )}
+        </section>
+      ) : (
+        <section class="gallery-grid" aria-label="Published resources">
+          {resources.map((resource, index) => (
+            <ResourceCard
+              resource={resource}
+              coverUrl={storage.getPublicImageUrl(resource.cover_image)}
+              eager={index < 2}
+            />
+          ))}
+        </section>
+      )
+    }
+  </main>
+
+  <PublicFooter settings={settings} />
+</BaseLayout>
+
+<style>
+  .gallery-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  @media (min-width: 1000px) {
+    .gallery-main {
+      padding-block: var(--space-13);
+    }
+  }
+
+  .gallery-intro-wrap {
+    margin-bottom: var(--space-8);
+  }
+
+  .gallery-intro {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.5px;
+    color: var(--muted-foreground);
+  }
+
+  @media (min-width: 540px) {
+    .gallery-intro {
+      font-size: 23px;
+    }
+  }
+
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-8) var(--space-6);
+  }
+
+  @media (min-width: 540px) {
+    .gallery-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .empty-state {
+    padding-block: var(--space-13);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .empty-headline {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .empty-sub {
+    margin: 0;
+    font-size: 15px;
+    color: var(--muted-foreground);
+  }
+</style>

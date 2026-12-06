@@ -1,0 +1,775 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PublicHeader from '../../components/PublicHeader.astro';
+import PublicFooter from '../../components/PublicFooter.astro';
+import ResourceCard from '../../components/ResourceCard.astro';
+import ErrorView from '../../components/ErrorView.astro';
+import {
+  getPublishedResourceBySlug,
+  getSettings,
+  hasVisitorUnlocked,
+  incrementResourceViews,
+  listOtherPublishedResources,
+} from '../../lib/db/index.ts';
+import { getSiteUrl } from '../../lib/env.ts';
+import { getStorage } from '../../lib/storage.ts';
+import { isBotUserAgent } from '../../lib/validation.ts';
+
+const slug = Astro.params.slug ?? '';
+const settings = getSettings();
+const resource = getPublishedResourceBySlug(slug);
+
+if (!resource) {
+  Astro.response.status = 404;
+}
+
+let isUnlocked = false;
+let errorMsg = '';
+let submittedUrl = '';
+let others: ReturnType<typeof listOtherPublishedResources> = [];
+let coverUrl = '';
+let previewUrl = '';
+let canonicalUrl = '';
+
+if (resource) {
+  const ua = Astro.request.headers.get('user-agent');
+  if (!Astro.locals.isAdmin && !isBotUserAgent(ua)) {
+    incrementResourceViews(resource.id);
+  }
+
+  isUnlocked = Astro.locals.visitorId
+    ? hasVisitorUnlocked(resource.id, Astro.locals.visitorId)
+    : false;
+
+  // Read flash cookie from no-JS form POST error (PRG)
+  const flashRaw = Astro.cookies.get('unlock_flash')?.value;
+  if (flashRaw) {
+    Astro.cookies.delete('unlock_flash', { path: Astro.url.pathname });
+    try {
+      const parsed = JSON.parse(flashRaw) as { message?: string; postUrl?: string };
+      errorMsg = parsed.message ?? '';
+      submittedUrl = parsed.postUrl ?? '';
+    } catch {
+      // ignore malformed cookie
+    }
+  }
+
+  // Or read direct action error (e.g. HTTP 429 rate limit)
+  const actionResult = Astro.getActionResult(actions.unlock);
+  if (actionResult?.error) {
+    errorMsg = actionResult.error.message;
+  } else if (actionResult?.data?.unlocked) {
+    isUnlocked = true;
+  }
+
+  others = listOtherPublishedResources(resource.id, 3);
+  const storage = getStorage();
+  coverUrl = storage.getPublicImageUrl(resource.cover_image);
+  previewUrl = resource.preview_image ? storage.getPublicImageUrl(resource.preview_image) : '';
+  canonicalUrl = `${getSiteUrl()}/r/${resource.slug}`;
+}
+
+const handle = settings.x_handle.trim();
+const metaParts = resource
+  ? [resource.format_label, resource.size_label].map((s) => s.trim()).filter(Boolean)
+  : [];
+const contents = resource ? resource.contents.filter((c) => c.title || c.description) : [];
+const defaultButtonLabel = resource?.target_type === 'file' ? 'Download' : 'Open link';
+const unlockedButtonLabel = resource?.button_label.trim() || defaultButtonLabel;
+---
+
+{
+  !resource ? (
+    <ErrorView
+      title="Page not found"
+      message="This resource does not exist or is not published."
+      settings={settings}
+    />
+  ) : (
+    <BaseLayout
+      title={`${resource.title} — ${settings.site_name}`}
+      description={resource.tagline}
+      canonicalUrl={canonicalUrl}
+      ogImage={coverUrl}
+      settings={settings}
+    >
+      <PublicHeader settings={settings} />
+
+      <main class="container-public resource-main">
+        <section class="hero-split" aria-label="Resource overview">
+          <div class="hero-copy">
+            {resource.price_label.trim() && (
+              <span class="badge-accent hero-badge">{resource.price_label}</span>
+            )}
+            <h1 class="hero-title">
+              {resource.title}
+              <span class="accent-dot">.</span>
+            </h1>
+            <p class="hero-tagline">{resource.tagline}</p>
+            <p class="hero-description">{resource.description}</p>
+            {metaParts.length > 0 && (
+              <p class="meta-line hero-meta">
+                {metaParts.map((part, idx) => (
+                  <>
+                    {idx > 0 && (
+                      <span class="meta-sep" aria-hidden="true">
+                        /
+                      </span>
+                    )}
+                    <span>{part}</span>
+                  </>
+                ))}
+              </p>
+            )}
+          </div>
+
+          <aside
+            class="unlock-card"
+            data-unlock-card
+            data-state={isUnlocked ? 'unlocked' : 'locked'}
+            aria-label="Unlock resource"
+          >
+            <div class="card-topbar">
+              <span class="card-bar-label">Get access</span>
+              <span
+                class={isUnlocked ? 'tag tag-accent' : 'tag tag-neutral'}
+                data-state-tag
+              >
+                {isUnlocked ? 'Unlocked' : 'Locked'}
+              </span>
+            </div>
+
+            <div class="step-list">
+              <div class="step-row">
+                <span
+                  class={isUnlocked ? 'step-circle is-done' : 'step-circle'}
+                  data-step-circle
+                  aria-hidden="true"
+                >
+                  {isUnlocked ? (
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  ) : (
+                    '1'
+                  )}
+                </span>
+                <div class="step-body">
+                  <h2 class="step-title">Repost my post</h2>
+                  <p class="step-desc">
+                    Open the post and repost it so more creators can find this.
+                  </p>
+                  {resource.post_url && (
+                    <a
+                      href={resource.post_url}
+                      class="btn btn-neutral btn-full step-action"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open post
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div class="step-row">
+                <span
+                  class={isUnlocked ? 'step-circle is-done' : 'step-circle'}
+                  data-step-circle
+                  aria-hidden="true"
+                >
+                  {isUnlocked ? (
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  ) : (
+                    '2'
+                  )}
+                </span>
+                <div class="step-body">
+                  <h2 class="step-title">Follow me on X</h2>
+                  <p class="step-desc">
+                    Follow @{handle} for more creator resources.
+                  </p>
+                  {handle && (
+                    <a
+                      href={`https://x.com/${handle}`}
+                      class="btn btn-outline btn-full step-action"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Follow @{handle}
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div class="step-row">
+                <span
+                  class={isUnlocked ? 'step-circle is-done' : 'step-circle'}
+                  data-step-circle
+                  aria-hidden="true"
+                >
+                  {isUnlocked ? (
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  ) : (
+                    '3'
+                  )}
+                </span>
+                <div class="step-body">
+                  <h2 class="step-title">Paste the post link</h2>
+                  <p class="step-desc">
+                    On the post, tap Share, choose Copy link, and paste it below.
+                  </p>
+
+                  {!isUnlocked && (
+                    <form
+                      method="POST"
+                      action={actions.unlock}
+                      class="unlock-form"
+                      data-unlock-form
+                      novalidate
+                    >
+                      <input type="hidden" name="slug" value={resource.slug} />
+                      <label for="unlock-post-url" class="sr-only">
+                        X post link
+                      </label>
+                      <input
+                        id="unlock-post-url"
+                        type="url"
+                        name="post_url"
+                        class="input-control"
+                        placeholder={handle ? `https://x.com/${handle}/status/...` : 'https://x.com/.../status/...'}
+                        value={submittedUrl}
+                        aria-invalid={errorMsg ? 'true' : undefined}
+                        aria-describedby="unlock-status"
+                        autocomplete="off"
+                      />
+                      <button type="submit" class="btn btn-primary btn-full">
+                        Unlock
+                      </button>
+                    </form>
+                  )}
+
+                  <p
+                    id="unlock-status"
+                    role="status"
+                    class={
+                      errorMsg
+                        ? 'field-message is-error'
+                        : isUnlocked
+                          ? 'field-message is-success'
+                          : 'field-message'
+                    }
+                    data-unlock-status
+                  >
+                    {errorMsg || (isUnlocked ? 'Unlocked.' : '')}
+                  </p>
+
+                  <div class="result-wrap" data-result-wrap>
+                    {isUnlocked ? (
+                      <>
+                        {resource.target_type === 'file' ? (
+                          <>
+                            <a
+                              href={`/r/${resource.slug}/download`}
+                              class="btn btn-primary btn-full"
+                            >
+                              {unlockedButtonLabel}
+                            </a>
+                            {resource.file_name && (
+                              <p class="result-meta">
+                                {resource.size_label
+                                  ? `${resource.file_name} (${resource.size_label})`
+                                  : resource.file_name}
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <a
+                              href={resource.target_url}
+                              class="btn btn-primary btn-full"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {unlockedButtonLabel}
+                            </a>
+                            {resource.target_note.trim() && (
+                              <p class="result-meta">{resource.target_note}</p>
+                            )}
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" class="btn btn-locked btn-full" disabled>
+                          Paste a link to unlock
+                        </button>
+                        {resource.target_type === 'file' && resource.file_name && (
+                          <p class="result-meta">
+                            {resource.size_label
+                              ? `${resource.file_name} (${resource.size_label})`
+                              : resource.file_name}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </section>
+
+        {contents.length > 0 && (
+          <section class="page-section reading-col" aria-label="Contents">
+            <p class="eyebrow">Contents</p>
+            <h2 class="section-title">
+              {resource.contents_heading.trim() || "What's inside"}
+              <span class="accent-dot">.</span>
+            </h2>
+            <div class="contents-grid">
+              {contents.map((item) => (
+                <div class="content-col">
+                  {item.title && <h3 class="content-col-title">{item.title}</h3>}
+                  {item.description && <p class="content-col-desc">{item.description}</p>}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {previewUrl && (
+          <section class="page-section reading-col" aria-label="Preview">
+            <figure class="preview-figure">
+              <img
+                src={previewUrl}
+                alt={resource.preview_caption || `${resource.title} preview`}
+                width="1200"
+                height="675"
+                loading="lazy"
+              />
+              {resource.preview_caption.trim() && (
+                <figcaption class="preview-caption">{resource.preview_caption}</figcaption>
+              )}
+            </figure>
+          </section>
+        )}
+
+        {resource.note_body.trim() && (
+          <section class="page-section reading-col" aria-label="Usage note">
+            <details class="note-details">
+              <summary class="note-summary">
+                <span>{resource.note_title.trim() || 'How to start'}</span>
+                <svg
+                  class="note-chevron"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="note-body">{resource.note_body}</div>
+            </details>
+          </section>
+        )}
+
+        {others.length > 0 && (
+          <section class="page-section" aria-label="More resources">
+            <p class="eyebrow">Explore</p>
+            <h2 class="section-title">
+              More resources<span class="accent-dot">.</span>
+            </h2>
+            <div class="more-grid">
+              {others.map((other) => (
+                <ResourceCard
+                  resource={other}
+                  coverUrl={getStorage().getPublicImageUrl(other.cover_image)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <PublicFooter settings={settings} />
+    </BaseLayout>
+  )
+}
+
+<script>
+  import '../../scripts/unlock.ts';
+</script>
+
+<style>
+  .resource-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  @media (min-width: 1000px) {
+    .resource-main {
+      padding-block: var(--space-13);
+    }
+  }
+
+  .hero-split {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-10);
+    align-items: start;
+  }
+
+  @media (min-width: 1000px) {
+    .hero-split {
+      grid-template-columns: 1fr 1.15fr;
+      gap: var(--space-10);
+    }
+  }
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero-badge {
+    margin-bottom: var(--space-4);
+  }
+
+  .hero-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(56px, 8vw, 84px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -3px;
+    color: var(--foreground);
+    word-break: break-word;
+  }
+
+  @media (min-width: 540px) {
+    .hero-title {
+      letter-spacing: -4px;
+    }
+  }
+
+  .hero-tagline {
+    margin: var(--space-5) 0 0;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.5px;
+    color: var(--muted-foreground);
+  }
+
+  @media (min-width: 540px) {
+    .hero-tagline {
+      font-size: 23px;
+    }
+  }
+
+  .hero-description {
+    margin: var(--space-5) 0 0;
+    max-width: 610px;
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--muted-foreground);
+    white-space: pre-line;
+  }
+
+  .hero-meta {
+    margin: var(--space-6) 0 0;
+  }
+
+  /* Unlock card */
+  .unlock-card {
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  @media (min-width: 1000px) {
+    .unlock-card {
+      margin-top: var(--space-16);
+    }
+  }
+
+  .card-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+
+  @media (min-width: 540px) {
+    .card-topbar {
+      padding: var(--space-4) var(--space-6);
+    }
+  }
+
+  .card-bar-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--card-bar-text);
+  }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .step-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+
+  @media (min-width: 540px) {
+    .step-row {
+      gap: var(--space-5);
+      padding: var(--space-6);
+    }
+  }
+
+  .step-row:last-child {
+    border-bottom: none;
+  }
+
+  .step-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--step-ring);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--step-num-text);
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  @media (min-width: 540px) {
+    .step-circle {
+      width: 30px;
+      height: 30px;
+    }
+  }
+
+  .step-circle.is-done {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  .step-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .step-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.3px;
+    color: var(--foreground);
+  }
+
+  @media (min-width: 540px) {
+    .step-title {
+      font-size: 18px;
+    }
+  }
+
+  .step-desc {
+    margin: var(--space-1) 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .step-action {
+    margin-top: var(--space-4);
+  }
+
+  .unlock-form {
+    margin-top: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .result-wrap {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+    transition: opacity var(--duration) ease;
+  }
+
+  .result-meta {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-tertiary);
+    word-break: break-word;
+  }
+
+  /* Lower sections */
+  .page-section {
+    padding-top: var(--space-13);
+    margin-top: var(--space-13);
+    border-top: 1px solid var(--border);
+  }
+
+  .contents-grid {
+    margin-top: var(--space-6);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+
+  @media (min-width: 1000px) {
+    .contents-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .content-col-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .content-col-desc {
+    margin: var(--space-2) 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .preview-figure {
+    margin: 0;
+  }
+
+  .preview-figure img {
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-image);
+  }
+
+  .preview-caption {
+    margin-top: var(--space-3);
+    font-size: 12px;
+    color: var(--caption-text);
+  }
+
+  .note-details {
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    background-color: var(--card);
+  }
+
+  .note-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 48px;
+    padding: var(--space-4) var(--space-5);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .note-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .note-chevron {
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+    transition: transform var(--duration) ease;
+  }
+
+  .note-details[open] .note-chevron {
+    transform: rotate(180deg);
+  }
+
+  .note-body {
+    padding: 0 var(--space-5) var(--space-5);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-4);
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--muted-foreground);
+    white-space: pre-line;
+  }
+
+  .more-grid {
+    margin-top: var(--space-6);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-8) var(--space-6);
+  }
+
+  @media (min-width: 540px) {
+    .more-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

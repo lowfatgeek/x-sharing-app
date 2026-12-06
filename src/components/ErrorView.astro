@@ -1,0 +1,60 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PublicHeader from './PublicHeader.astro';
+import PublicFooter from './PublicFooter.astro';
+import type { SettingsRow } from '../lib/db/schema.ts';
+
+interface Props {
+  title: string;
+  message: string;
+  settings: SettingsRow;
+}
+
+const { title, message, settings } = Astro.props;
+---
+
+<BaseLayout title={`${title} — ${settings.site_name}`} settings={settings} noindex={true}>
+  <PublicHeader settings={settings} />
+  <main class="container-public error-main">
+    <div class="reading-col error-box">
+      <h1 class="error-title">
+        {title}<span class="accent-dot">.</span>
+      </h1>
+      <p class="error-copy">{message}</p>
+      <a href="/" class="btn btn-primary">Back to resources</a>
+    </div>
+  </main>
+  <PublicFooter settings={settings} />
+</BaseLayout>
+
+<style>
+  .error-main {
+    padding-block: var(--space-16);
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+
+  .error-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-5);
+  }
+
+  .error-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(40px, 6vw, 56px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -2px;
+    color: var(--foreground);
+  }
+
+  .error-copy {
+    margin: 0;
+    font-size: 16px;
+    color: var(--muted-foreground);
+  }
+</style>

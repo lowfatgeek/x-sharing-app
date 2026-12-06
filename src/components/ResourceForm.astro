@@ -1,0 +1,810 @@
+---
+import { actions } from 'astro:actions';
+import type { ContentItem, ResourceInput } from '../lib/validation.ts';
+
+interface Props {
+  mode: 'new' | 'edit';
+  resourceId?: number;
+  initialStatus?: 'draft' | 'published';
+  values: Partial<ResourceInput> & {
+    coverPublicUrl?: string;
+    previewPublicUrl?: string;
+  };
+  fieldErrors?: Record<string, string[]>;
+  formError?: string;
+  xHandle: string;
+}
+
+const {
+  mode,
+  resourceId,
+  initialStatus = 'draft',
+  values,
+  fieldErrors = {},
+  formError = '',
+  xHandle,
+} = Astro.props;
+
+const targetType = values.target_type === 'file' ? 'file' : 'link';
+const contentsRows: ContentItem[] = Array.from({ length: 6 }, (_, i) => ({
+  title: values.contents?.[i]?.title ?? '',
+  description: values.contents?.[i]?.description ?? '',
+}));
+
+function err(field: string): string {
+  return fieldErrors[field]?.[0] ?? '';
+}
+
+const isPublished = initialStatus === 'published';
+---
+
+<form
+  method="POST"
+  action={actions.admin.saveResource}
+  class="resource-form"
+  data-resource-form
+  data-mode={mode}
+  novalidate
+>
+  {resourceId && <input type="hidden" name="id" value={resourceId} />}
+  <input type="hidden" name="status" value={initialStatus} />
+
+  {formError && (
+    <div class="form-banner is-error" role="status">
+      {formError}
+    </div>
+  )}
+
+  <!-- Identity -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Identity</p>
+      <h2 class="panel-title">Title &amp; URL</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group">
+        <label for="field-title" class="form-label">Title *</label>
+        <input
+          id="field-title"
+          type="text"
+          name="title"
+          maxlength="80"
+          class="input-control"
+          value={values.title ?? ''}
+          aria-invalid={err('title') ? 'true' : undefined}
+          aria-describedby="err-title"
+          required
+        />
+        <p class="field-help">Up to 80 characters.</p>
+        <p id="err-title" role="status" class={err('title') ? 'field-message is-error' : 'field-message'}>
+          {err('title')}
+        </p>
+      </div>
+
+      <div class="field-group">
+        <label for="field-slug" class="form-label">Slug *</label>
+        <input
+          id="field-slug"
+          type="text"
+          name="slug"
+          maxlength="80"
+          class="input-control"
+          value={values.slug ?? ''}
+          aria-invalid={err('slug') ? 'true' : undefined}
+          aria-describedby="err-slug"
+        />
+        <p class="field-help">
+          Public path: /r/{values.slug || 'your-slug'}. Lowercase letters, numbers, and hyphens.
+        </p>
+        {mode === 'edit' && isPublished && (
+          <p class="field-help slug-warning">
+            Changing the slug of a published resource changes its public URL, and the old URL will return 404.
+          </p>
+        )}
+        <p id="err-slug" role="status" class={err('slug') ? 'field-message is-error' : 'field-message'}>
+          {err('slug')}
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hero -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Hero</p>
+      <h2 class="panel-title">Presentation &amp; cover</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group">
+        <label for="field-tagline" class="form-label">Tagline *</label>
+        <input
+          id="field-tagline"
+          type="text"
+          name="tagline"
+          maxlength="120"
+          class="input-control"
+          value={values.tagline ?? ''}
+          aria-invalid={err('tagline') ? 'true' : undefined}
+          aria-describedby="err-tagline"
+        />
+        <p class="field-help">One sentence, up to 120 characters.</p>
+        <p id="err-tagline" role="status" class={err('tagline') ? 'field-message is-error' : 'field-message'}>
+          {err('tagline')}
+        </p>
+      </div>
+
+      <div class="field-group">
+        <label for="field-description" class="form-label">Description *</label>
+        <textarea
+          id="field-description"
+          name="description"
+          maxlength="1000"
+          class="textarea-control"
+          aria-invalid={err('description') ? 'true' : undefined}
+          aria-describedby="err-description"
+        >{values.description ?? ''}</textarea>
+        <p class="field-help">Plain text, line breaks allowed, up to 1,000 characters.</p>
+        <p id="err-description" role="status" class={err('description') ? 'field-message is-error' : 'field-message'}>
+          {err('description')}
+        </p>
+      </div>
+
+      <!-- Cover upload -->
+      <div class="field-group" data-upload-widget="cover">
+        <label for="cover-file-input" class="form-label">Cover image *</label>
+        <input type="hidden" name="cover_image" value={values.cover_image ?? ''} data-upload-key />
+
+        <div class="dropzone" data-dropzone>
+          <input
+            id="cover-file-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            class="file-input"
+            data-file-input
+          />
+          <p class="dropzone-text">
+            Choose or drop JPEG, PNG, or WebP (recommended 1200 &times; 675 px, max 300 KB; limit 5 MB).
+          </p>
+        </div>
+
+        <div class="progress-track" data-progress-track hidden>
+          <div class="progress-fill" data-progress-fill style="width: 0%"></div>
+        </div>
+
+        <div class="upload-actions" data-upload-actions>
+          <div class="image-thumb-wrap" data-thumb-wrap hidden={!values.coverPublicUrl}>
+            {values.coverPublicUrl ? (
+              <img src={values.coverPublicUrl} alt="Cover preview" width="240" height="135" data-thumb-img />
+            ) : (
+              <img src="" alt="Cover preview" width="240" height="135" data-thumb-img hidden />
+            )}
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-retry-btn hidden>
+            Retry
+          </button>
+          <button
+            type="button"
+            class="btn btn-neutral btn-sm"
+            data-clear-btn
+            hidden={!values.cover_image}
+          >
+            Remove
+          </button>
+        </div>
+
+        <p role="status" class={err('cover_image') ? 'field-message is-error' : 'field-message'} data-upload-status>
+          {err('cover_image')}
+        </p>
+      </div>
+
+      <div class="field-row-3">
+        <div class="field-group">
+          <label for="field-price" class="form-label">Price label</label>
+          <input
+            id="field-price"
+            type="text"
+            name="price_label"
+            maxlength="40"
+            placeholder="Free"
+            class="input-control"
+            value={values.price_label ?? ''}
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="field-format" class="form-label">Format label</label>
+          <input
+            id="field-format"
+            type="text"
+            name="format_label"
+            maxlength="60"
+            placeholder="ZIP download"
+            class="input-control"
+            value={values.format_label ?? ''}
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="field-size" class="form-label">Size label</label>
+          <input
+            id="field-size"
+            type="text"
+            name="size_label"
+            maxlength="40"
+            placeholder="23.6 MB"
+            class="input-control"
+            value={values.size_label ?? ''}
+            readonly={targetType === 'file'}
+            data-size-label-input
+          />
+          <p class="field-help" data-size-label-help>
+            {targetType === 'file' ? 'Filled automatically from the uploaded file.' : 'Optional for links.'}
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- X Post & Unlock Target -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Unlock</p>
+      <h2 class="panel-title">X post &amp; target</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group">
+        <label for="field-post-url" class="form-label">X post link *</label>
+        <input
+          id="field-post-url"
+          type="url"
+          name="post_url"
+          class="input-control"
+          placeholder={xHandle ? `https://x.com/${xHandle}/status/...` : 'https://x.com/handle/status/...'}
+          value={values.post_url ?? ''}
+          aria-invalid={err('post_url') ? 'true' : undefined}
+          aria-describedby="err-post-url"
+        />
+        <p class="field-help">Must be a status post from @{xHandle || 'your handle'}.</p>
+        <p id="err-post-url" role="status" class={err('post_url') ? 'field-message is-error' : 'field-message'}>
+          {err('post_url')}
+        </p>
+      </div>
+
+      <div class="field-group">
+        <span class="form-label">Target type *</span>
+        <div class="choice-control" role="radiogroup" aria-label="Target type">
+          <div class="choice-option">
+            <input
+              id="type-link"
+              type="radio"
+              name="target_type"
+              value="link"
+              checked={targetType === 'link'}
+              data-target-type-radio
+            />
+            <label for="type-link" class="choice-label">Link</label>
+          </div>
+          <div class="choice-option">
+            <input
+              id="type-file"
+              type="radio"
+              name="target_type"
+              value="file"
+              checked={targetType === 'file'}
+              data-target-type-radio
+            />
+            <label for="type-file" class="choice-label">File</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Link target fields -->
+      <div class="target-section" data-link-section hidden={targetType !== 'link'}>
+        <div class="field-group">
+          <label for="field-target-url" class="form-label">Target URL *</label>
+          <input
+            id="field-target-url"
+            type="url"
+            name="target_url"
+            class="input-control"
+            placeholder="https://..."
+            value={values.target_url ?? ''}
+            aria-invalid={err('target_url') ? 'true' : undefined}
+            aria-describedby="err-target-url"
+          />
+          <p class="field-help">Absolute http or https URL revealed only after unlock.</p>
+          <p id="err-target-url" role="status" class={err('target_url') ? 'field-message is-error' : 'field-message'}>
+            {err('target_url')}
+          </p>
+        </div>
+
+        <div class="field-group">
+          <label for="field-target-note" class="form-label">Target note</label>
+          <input
+            id="field-target-note"
+            type="text"
+            name="target_note"
+            maxlength="160"
+            class="input-control"
+            placeholder="One line under the target button"
+            value={values.target_note ?? ''}
+          />
+        </div>
+      </div>
+
+      <!-- File target fields -->
+      <div class="target-section" data-file-section hidden={targetType !== 'file'}>
+        <div class="field-group" data-upload-widget="file">
+          <label for="resource-file-input" class="form-label">Resource file *</label>
+          <input type="hidden" name="file_key" value={values.file_key ?? ''} data-upload-key />
+          <input type="hidden" name="file_name" value={values.file_name ?? ''} data-file-name-input />
+          <input
+            type="hidden"
+            name="file_size"
+            value={values.file_size != null ? String(values.file_size) : ''}
+            data-file-size-input
+          />
+
+          <div class="dropzone" data-dropzone>
+            <input
+              id="resource-file-input"
+              type="file"
+              class="file-input"
+              data-file-input
+            />
+            <p class="dropzone-text">
+              Choose or drop any file up to 1 GB. Uploaded directly to private storage.
+            </p>
+          </div>
+
+          <div class="progress-track" data-progress-track hidden>
+            <div class="progress-fill" data-progress-fill style="width: 0%"></div>
+          </div>
+
+          <p class="file-meta-summary" data-file-summary hidden={!values.file_name}>
+            {values.file_name ? `${values.file_name} (${values.size_label || ''})` : ''}
+          </p>
+
+          <div class="upload-actions">
+            <button type="button" class="btn btn-outline btn-sm" data-retry-btn hidden>
+              Retry
+            </button>
+            <button
+              type="button"
+              class="btn btn-neutral btn-sm"
+              data-clear-btn
+              hidden={!values.file_key}
+            >
+              Remove
+            </button>
+          </div>
+
+          <p role="status" class={err('file_key') ? 'field-message is-error' : 'field-message'} data-upload-status>
+            {err('file_key')}
+          </p>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="field-button-label" class="form-label">Button label</label>
+        <input
+          id="field-button-label"
+          type="text"
+          name="button_label"
+          maxlength="40"
+          class="input-control"
+          placeholder={targetType === 'file' ? 'DOWNLOAD' : 'OPEN LINK'}
+          value={values.button_label ?? ''}
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- What's inside -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Optional</p>
+      <h2 class="panel-title">What's inside</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group">
+        <label for="field-contents-heading" class="form-label">Section heading</label>
+        <input
+          id="field-contents-heading"
+          type="text"
+          name="contents_heading"
+          maxlength="80"
+          placeholder="What's inside"
+          class="input-control"
+          value={values.contents_heading ?? ''}
+        />
+      </div>
+
+      <div class="contents-rows">
+        {contentsRows.map((row, idx) => (
+          <div class="content-pair">
+            <div class="field-group">
+              <label for={`content-title-${idx}`} class="form-label">Item {idx + 1} title</label>
+              <input
+                id={`content-title-${idx}`}
+                type="text"
+                name={`content_title_${idx}`}
+                maxlength="80"
+                class="input-control"
+                value={row.title}
+              />
+            </div>
+            <div class="field-group">
+              <label for={`content-desc-${idx}`} class="form-label">Item {idx + 1} description</label>
+              <input
+                id={`content-desc-${idx}`}
+                type="text"
+                name={`content_description_${idx}`}
+                maxlength="240"
+                class="input-control"
+                value={row.description}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Preview -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Optional</p>
+      <h2 class="panel-title">Preview image</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group" data-upload-widget="preview">
+        <label for="preview-file-input" class="form-label">Preview image</label>
+        <input type="hidden" name="preview_image" value={values.preview_image ?? ''} data-upload-key />
+
+        <div class="dropzone" data-dropzone>
+          <input
+            id="preview-file-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            class="file-input"
+            data-file-input
+          />
+          <p class="dropzone-text">
+            Choose or drop JPEG, PNG, or WebP (max 5 MB).
+          </p>
+        </div>
+
+        <div class="progress-track" data-progress-track hidden>
+          <div class="progress-fill" data-progress-fill style="width: 0%"></div>
+        </div>
+
+        <div class="upload-actions">
+          <div class="image-thumb-wrap" data-thumb-wrap hidden={!values.previewPublicUrl}>
+            {values.previewPublicUrl ? (
+              <img src={values.previewPublicUrl} alt="Preview figure" width="240" height="135" data-thumb-img />
+            ) : (
+              <img src="" alt="Preview figure" width="240" height="135" data-thumb-img hidden />
+            )}
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-retry-btn hidden>
+            Retry
+          </button>
+          <button
+            type="button"
+            class="btn btn-neutral btn-sm"
+            data-clear-btn
+            hidden={!values.preview_image}
+          >
+            Remove
+          </button>
+        </div>
+
+        <p role="status" class={err('preview_image') ? 'field-message is-error' : 'field-message'} data-upload-status>
+          {err('preview_image')}
+        </p>
+      </div>
+
+      <div class="field-group">
+        <label for="field-preview-caption" class="form-label">Preview caption</label>
+        <input
+          id="field-preview-caption"
+          type="text"
+          name="preview_caption"
+          maxlength="160"
+          class="input-control"
+          value={values.preview_caption ?? ''}
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- Usage note -->
+  <section class="form-panel">
+    <div class="panel-head">
+      <p class="eyebrow">Optional</p>
+      <h2 class="panel-title">Usage note</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="field-group">
+        <label for="field-note-title" class="form-label">Note title</label>
+        <input
+          id="field-note-title"
+          type="text"
+          name="note_title"
+          maxlength="80"
+          placeholder="How to start"
+          class="input-control"
+          value={values.note_title ?? ''}
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="field-note-body" class="form-label">Note body</label>
+        <textarea
+          id="field-note-body"
+          name="note_body"
+          maxlength="2000"
+          class="textarea-control"
+        >{values.note_body ?? ''}</textarea>
+      </div>
+    </div>
+  </section>
+
+  <!-- Submit actions -->
+  <div class="form-footer">
+    <button type="submit" name="intent" value="publish" class="btn btn-primary" data-submit-btn>
+      {isPublished ? 'Save changes' : 'Publish'}
+    </button>
+    <button type="submit" name="intent" value="draft" class="btn btn-outline" data-submit-btn>
+      {isPublished ? 'Save & unpublish' : 'Save as draft'}
+    </button>
+    <a href="/admin" class="btn btn-neutral">Cancel</a>
+  </div>
+</form>
+
+<script>
+  import '../scripts/resource-form.ts';
+</script>
+
+<style>
+  .resource-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    max-width: 640px;
+  }
+
+  .form-banner {
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-control);
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    font-size: 14px;
+  }
+
+  .form-banner.is-error {
+    border-color: var(--error-text);
+    color: var(--error-text);
+  }
+
+  .form-panel {
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .panel-head {
+    padding: var(--space-5) var(--space-6);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .panel-body {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .field-row-3 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 540px) {
+    .field-row-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .slug-warning {
+    color: var(--primary-tint);
+  }
+
+  /* Choice control */
+  .choice-control {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .choice-option {
+    position: relative;
+  }
+
+  .choice-option input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .choice-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--primary-border);
+    background-color: var(--primary-wash);
+    color: var(--primary-tint);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      background-color var(--duration) ease,
+      border-color var(--duration) ease,
+      color var(--duration) ease;
+  }
+
+  .choice-option input:checked + .choice-label {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .choice-option input:focus-visible + .choice-label {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+
+  .target-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  /* Upload dropzone */
+  .dropzone {
+    position: relative;
+    padding: var(--space-5);
+    border: 1px dashed var(--input);
+    border-radius: var(--radius-dropzone);
+    background-color: var(--background);
+    text-align: center;
+    transition: border-color var(--duration) ease;
+  }
+
+  .dropzone:hover,
+  .dropzone.is-dragover {
+    border-color: var(--primary);
+  }
+
+  .file-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .dropzone-text {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+
+  .progress-track {
+    margin-top: var(--space-3);
+    height: 4px;
+    width: 100%;
+    background-color: var(--secondary);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background-color: var(--primary);
+    transition: width var(--duration) ease;
+  }
+
+  .upload-actions {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .image-thumb-wrap {
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-image);
+    overflow: hidden;
+    max-width: 240px;
+  }
+
+  .image-thumb-wrap img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .file-meta-summary {
+    margin: var(--space-3) 0 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--foreground);
+    word-break: break-word;
+  }
+
+  .btn-sm {
+    min-height: 44px;
+    padding: 0 var(--space-4);
+  }
+
+  .contents-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .content-pair {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+
+  @media (min-width: 540px) {
+    .content-pair {
+      grid-template-columns: 1fr 1.4fr;
+      gap: var(--space-4);
+    }
+  }
+
+  .form-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+</style>

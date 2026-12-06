@@ -1,0 +1,35 @@
+---
+import ErrorView from '../components/ErrorView.astro';
+import { getSettings } from '../lib/db/index.ts';
+
+interface Props {
+  error?: unknown;
+}
+
+const { error } = Astro.props;
+if (error) {
+  const msg = error instanceof Error ? error.stack || error.message : String(error);
+  console.error(`[500] Unhandled error: ${msg}`);
+}
+
+Astro.response.status = 500;
+let settings;
+try {
+  settings = getSettings();
+} catch {
+  settings = {
+    id: 1,
+    site_name: 'Resources',
+    brand_mark: 'R',
+    accent_color: '#ff914d',
+    x_handle: '',
+    gallery_intro: '',
+  };
+}
+---
+
+<ErrorView
+  title="Something went wrong"
+  message="Something went wrong. Try again later."
+  settings={settings}
+/>

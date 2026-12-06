@@ -1,0 +1,90 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminHeader from '../../components/AdminHeader.astro';
+import ResourceForm from '../../components/ResourceForm.astro';
+import { getSettings } from '../../lib/db/index.ts';
+import { getStorage } from '../../lib/storage.ts';
+import type { ResourceInput } from '../../lib/validation.ts';
+
+const saveResult = Astro.getActionResult(actions.admin.saveResource);
+if (saveResult?.data?.ok) {
+  return Astro.redirect('/admin', 303);
+}
+
+const settings = getSettings();
+const storage = getStorage();
+
+const flash = await Astro.session?.get('adminFlash');
+if (flash) {
+  Astro.session?.delete('adminFlash');
+}
+
+const flashValues = (flash?.values ?? {}) as Partial<ResourceInput>;
+const values = {
+  ...flashValues,
+  coverPublicUrl: flashValues.cover_image
+    ? storage.getPublicImageUrl(flashValues.cover_image)
+    : '',
+  previewPublicUrl: flashValues.preview_image
+    ? storage.getPublicImageUrl(flashValues.preview_image)
+    : '',
+};
+
+const fieldErrors = saveResult?.data?.ok === false ? saveResult.data.fieldErrors : (flash?.fieldErrors ?? {});
+const formError =
+  saveResult?.error?.message ??
+  fieldErrors._form?.[0] ??
+  (!settings.x_handle.trim() ? 'Set your X handle in Settings first.' : '');
+---
+
+<BaseLayout title={`New resource — ${settings.site_name}`} settings={settings} noindex={true}>
+  <AdminHeader settings={settings} active="resources" />
+
+  <main class="container-admin admin-main">
+    <div class="admin-top">
+      <div>
+        <p class="eyebrow">Resources</p>
+        <h1 class="admin-title">
+          New resource<span class="accent-dot">.</span>
+        </h1>
+      </div>
+      <a href="/admin" class="btn btn-neutral">Back to list</a>
+    </div>
+
+    <ResourceForm
+      mode="new"
+      initialStatus="draft"
+      values={values}
+      fieldErrors={fieldErrors}
+      formError={formError}
+      xHandle={settings.x_handle}
+    />
+  </main>
+</BaseLayout>
+
+<style>
+  .admin-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  .admin-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-8);
+    max-width: 640px;
+  }
+
+  .admin-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -1px;
+  }
+</style>

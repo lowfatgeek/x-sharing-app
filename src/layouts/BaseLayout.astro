@@ -1,0 +1,52 @@
+---
+import '../styles/tokens.css';
+import type { SettingsRow } from '../lib/db/schema.ts';
+import { normalizeHexColor } from '../lib/validation.ts';
+
+interface Props {
+  title: string;
+  description?: string;
+  canonicalUrl?: string;
+  ogImage?: string;
+  noindex?: boolean;
+  settings: SettingsRow;
+}
+
+const { title, description, canonicalUrl, ogImage, noindex = false, settings } = Astro.props;
+const accent = normalizeHexColor(settings.accent_color) ?? '#ff914d';
+const accentStyle = `:root { --primary: ${accent}; --ring: ${accent}; }`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {
+      !noindex && (
+        <>
+          <meta property="og:type" content="website" />
+          <meta property="og:title" content={title} />
+          {description && <meta property="og:description" content={description} />}
+          {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+          {ogImage && <meta property="og:image" content={ogImage} />}
+          <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+          <meta name="twitter:title" content={title} />
+          {description && <meta name="twitter:description" content={description} />}
+          {ogImage && <meta name="twitter:image" content={ogImage} />}
+        </>
+      )
+    }
+    <style set:html={accentStyle}></style>
+  </head>
+  <body>
+    <div class="page-shell">
+      <slot />
+    </div>
+  </body>
+</html>

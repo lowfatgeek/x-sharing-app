@@ -1,0 +1,129 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getSettings } from '../lib/db/index.ts';
+import { sanitizeNextPath } from '../lib/validation.ts';
+
+const nextPath = sanitizeNextPath(Astro.url.searchParams.get('next'));
+
+if (Astro.locals.isAdmin) {
+  return Astro.redirect(nextPath, 302);
+}
+
+const settings = getSettings();
+const result = Astro.getActionResult(actions.auth.login);
+const errorMsg = result?.error?.message ?? '';
+---
+
+<BaseLayout title={`Sign in — ${settings.site_name}`} settings={settings} noindex={true}>
+  <main class="container-public login-main">
+    <section class="login-card" aria-label="Admin login">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">{settings.brand_mark || 'R'}</span>
+        <span class="brand-name">{settings.site_name}<span class="accent-dot">.</span></span>
+      </div>
+
+      <h1 class="login-title">
+        Admin sign in<span class="accent-dot">.</span>
+      </h1>
+      <p class="login-sub">Enter your password to manage resources and settings.</p>
+
+      <form method="POST" action={actions.auth.login} class="login-form">
+        <input type="hidden" name="next" value={nextPath} />
+
+        <div>
+          <label for="admin-password" class="form-label">Password</label>
+          <input
+            id="admin-password"
+            type="password"
+            name="password"
+            class="input-control"
+            autocomplete="current-password"
+            aria-invalid={errorMsg ? 'true' : undefined}
+            aria-describedby="login-status"
+            required
+          />
+          <p
+            id="login-status"
+            role="status"
+            class={errorMsg ? 'field-message is-error' : 'field-message'}
+          >
+            {errorMsg}
+          </p>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Sign in</button>
+      </form>
+    </section>
+  </main>
+</BaseLayout>
+
+<style>
+  .login-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-block: var(--space-13);
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 440px;
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .login-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+  }
+
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 29px;
+    height: 30px;
+    border-radius: var(--radius-mark);
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .brand-name {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1;
+  }
+
+  .login-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -1px;
+  }
+
+  .login-sub {
+    margin: var(--space-2) 0 var(--space-6);
+    font-size: 14px;
+    color: var(--muted-foreground);
+  }
+
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+</style>

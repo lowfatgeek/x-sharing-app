@@ -1,0 +1,251 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminHeader from '../../components/AdminHeader.astro';
+import { getSettings } from '../../lib/db/index.ts';
+import { normalizeHexColor } from '../../lib/validation.ts';
+
+const saveResult = Astro.getActionResult(actions.admin.saveSettings);
+const settings = getSettings();
+
+const isSuccess = saveResult?.data?.ok === true;
+const fieldErrors = saveResult?.data?.ok === false ? saveResult.data.fieldErrors : {};
+const submitted = saveResult?.data?.ok === false ? saveResult.data.values : undefined;
+
+const values = {
+  site_name: submitted?.site_name ?? settings.site_name,
+  brand_mark: submitted?.brand_mark ?? settings.brand_mark,
+  accent_color: submitted?.accent_color ?? settings.accent_color,
+  x_handle: submitted?.x_handle ?? settings.x_handle,
+  gallery_intro: submitted?.gallery_intro ?? settings.gallery_intro,
+};
+
+const swatchColor = normalizeHexColor(values.accent_color) ?? normalizeHexColor(settings.accent_color) ?? '#ff914d';
+
+function err(field: string): string {
+  return fieldErrors[field]?.[0] ?? '';
+}
+---
+
+<BaseLayout title={`Settings — ${settings.site_name}`} settings={settings} noindex={true}>
+  <AdminHeader settings={settings} active="settings" />
+
+  <main class="container-admin admin-main">
+    <div class="admin-top">
+      <div>
+        <p class="eyebrow">Admin</p>
+        <h1 class="admin-title">
+          Settings<span class="accent-dot">.</span>
+        </h1>
+      </div>
+    </div>
+
+    <form method="POST" action={actions.admin.saveSettings} class="settings-form" novalidate>
+      {isSuccess && (
+        <div class="form-banner is-success" role="status">
+          Settings saved.
+        </div>
+      )}
+
+      <section class="form-panel">
+        <div class="panel-body">
+          <div class="field-group">
+            <label for="site-name" class="form-label">Site name *</label>
+            <input
+              id="site-name"
+              type="text"
+              name="site_name"
+              maxlength="60"
+              class="input-control"
+              value={values.site_name}
+              aria-invalid={err('site_name') ? 'true' : undefined}
+              aria-describedby="err-site-name"
+              required
+            />
+            <p id="err-site-name" role="status" class={err('site_name') ? 'field-message is-error' : 'field-message'}>
+              {err('site_name')}
+            </p>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="brand-mark" class="form-label">Brand mark *</label>
+              <input
+                id="brand-mark"
+                type="text"
+                name="brand_mark"
+                maxlength="2"
+                class="input-control"
+                value={values.brand_mark}
+                aria-invalid={err('brand_mark') ? 'true' : undefined}
+                aria-describedby="err-brand-mark"
+                required
+              />
+              <p class="field-help">1 or 2 characters for the header mark and favicon.</p>
+              <p id="err-brand-mark" role="status" class={err('brand_mark') ? 'field-message is-error' : 'field-message'}>
+                {err('brand_mark')}
+              </p>
+            </div>
+
+            <div class="field-group">
+              <label for="accent-color" class="form-label">Accent color *</label>
+              <div class="accent-input-row">
+                <input
+                  id="accent-color"
+                  type="text"
+                  name="accent_color"
+                  maxlength="7"
+                  placeholder="#ff914d"
+                  class="input-control"
+                  value={values.accent_color}
+                  aria-invalid={err('accent_color') ? 'true' : undefined}
+                  aria-describedby="err-accent-color"
+                  required
+                />
+                <span
+                  class="accent-swatch"
+                  style={`background-color: ${swatchColor};`}
+                  aria-hidden="true"
+                ></span>
+              </div>
+              <p class="field-help">Must reach at least 4.5:1 contrast with dark ink (#080808).</p>
+              <p id="err-accent-color" role="status" class={err('accent_color') ? 'field-message is-error' : 'field-message'}>
+                {err('accent_color')}
+              </p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="x-handle" class="form-label">X handle</label>
+            <input
+              id="x-handle"
+              type="text"
+              name="x_handle"
+              maxlength="16"
+              placeholder="yourhandle"
+              class="input-control"
+              value={values.x_handle}
+              aria-invalid={err('x_handle') ? 'true' : undefined}
+              aria-describedby="err-x-handle"
+            />
+            <p class="field-help">Used for Follow buttons and unlocking post links (without @).</p>
+            <p id="err-x-handle" role="status" class={err('x_handle') ? 'field-message is-error' : 'field-message'}>
+              {err('x_handle')}
+            </p>
+          </div>
+
+          <div class="field-group">
+            <label for="gallery-intro" class="form-label">Gallery intro</label>
+            <textarea
+              id="gallery-intro"
+              name="gallery_intro"
+              maxlength="240"
+              class="textarea-control"
+              aria-invalid={err('gallery_intro') ? 'true' : undefined}
+              aria-describedby="err-gallery-intro"
+            >{values.gallery_intro}</textarea>
+            <p class="field-help">Shown at the top of the public gallery.</p>
+            <p id="err-gallery-intro" role="status" class={err('gallery_intro') ? 'field-message is-error' : 'field-message'}>
+              {err('gallery_intro')}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div class="form-footer">
+        <button type="submit" class="btn btn-primary">Save settings</button>
+      </div>
+    </form>
+  </main>
+</BaseLayout>
+
+<style>
+  .admin-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  .admin-top {
+    margin-bottom: var(--space-8);
+    max-width: 640px;
+  }
+
+  .admin-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -1px;
+  }
+
+  .settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    max-width: 640px;
+  }
+
+  .form-banner {
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-control);
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    font-size: 14px;
+  }
+
+  .form-banner.is-success {
+    border-color: var(--primary-border);
+    color: var(--primary-tint);
+  }
+
+  .form-panel {
+    background-color: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+  }
+
+  .panel-body {
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .field-row-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 540px) {
+    .field-row-2 {
+      grid-template-columns: 1fr 1.5fr;
+    }
+  }
+
+  .accent-input-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .accent-swatch {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--edge);
+    flex-shrink: 0;
+  }
+
+  .form-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+</style>

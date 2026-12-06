@@ -1,0 +1,61 @@
+---
+import type { SettingsRow } from '../lib/db/schema.ts';
+
+interface Props {
+  settings: SettingsRow;
+}
+
+const { settings } = Astro.props;
+const handle = settings.x_handle.trim();
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="container-public footer-inner">
+    <span>&copy; {year} {settings.site_name}</span>
+    {
+      handle && (
+        <a
+          href={`https://x.com/${handle}`}
+          class="footer-link"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Find me on X
+        </a>
+      )
+    }
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: auto;
+    border-top: 1px solid var(--border);
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-6);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  .footer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .footer-link:hover {
+    color: var(--primary);
+  }
+</style>

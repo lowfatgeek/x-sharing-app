@@ -1,0 +1,127 @@
+---
+import { actions } from 'astro:actions';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import AdminHeader from '../../../components/AdminHeader.astro';
+import ResourceForm from '../../../components/ResourceForm.astro';
+import ErrorView from '../../../components/ErrorView.astro';
+import { getResourceById, getSettings } from '../../../lib/db/index.ts';
+import { getStorage } from '../../../lib/storage.ts';
+import type { ResourceInput } from '../../../lib/validation.ts';
+
+const saveResult = Astro.getActionResult(actions.admin.saveResource);
+if (saveResult?.data?.ok) {
+  return Astro.redirect('/admin', 303);
+}
+
+const id = Number(Astro.params.id);
+const settings = getSettings();
+const resource = Number.isInteger(id) && id > 0 ? getResourceById(id) : undefined;
+
+if (!resource) {
+  Astro.response.status = 404;
+}
+
+const flash = await Astro.session?.get('adminFlash');
+if (flash) {
+  Astro.session?.delete('adminFlash');
+}
+
+const storage = getStorage();
+const flashValues = (flash?.values ?? {}) as Partial<ResourceInput>;
+const hasFlashValues = Boolean(flash?.values);
+
+const values = resource
+  ? {
+      ...(hasFlashValues ? flashValues : resource),
+      coverPublicUrl: (hasFlashValues ? flashValues.cover_image : resource.cover_image)
+        ? storage.getPublicImageUrl(
+            (hasFlashValues ? flashValues.cover_image : resource.cover_image) ?? ''
+          )
+        : '',
+      previewPublicUrl: (hasFlashValues ? flashValues.preview_image : resource.preview_image)
+        ? storage.getPublicImageUrl(
+            (hasFlashValues ? flashValues.preview_image : resource.preview_image) ?? ''
+          )
+        : '',
+    }
+  : {};
+
+const fieldErrors =
+  saveResult?.data?.ok === false ? saveResult.data.fieldErrors : (flash?.fieldErrors ?? {});
+const formError = saveResult?.error?.message ?? fieldErrors._form?.[0] ?? '';
+---
+
+{
+  !resource ? (
+    <ErrorView
+      title="Resource not found"
+      message="The resource you are trying to edit does not exist."
+      settings={settings}
+    />
+  ) : (
+    <BaseLayout title={`Edit ${resource.title} — ${settings.site_name}`} settings={settings} noindex={true}>
+      <AdminHeader settings={settings} active="resources" />
+
+      <main class="container-admin admin-main">
+        <div class="admin-top">
+          <div>
+            <p class="eyebrow">Resources</p>
+            <h1 class="admin-title">
+              Edit resource<span class="accent-dot">.</span>
+            </h1>
+          </div>
+          <div class="top-links">
+            {resource.status === 'published' && (
+              <a href={`/r/${resource.slug}`} class="btn btn-outline" target="_blank" rel="noopener noreferrer">
+                View page
+              </a>
+            )}
+            <a href="/admin" class="btn btn-neutral">Back to list</a>
+          </div>
+        </div>
+
+        <ResourceForm
+          mode="edit"
+          resourceId={resource.id}
+          initialStatus={resource.status}
+          values={values}
+          fieldErrors={fieldErrors}
+          formError={formError}
+          xHandle={settings.x_handle}
+        />
+      </main>
+    </BaseLayout>
+  )
+}
+
+<style>
+  .admin-main {
+    padding-block: var(--space-10);
+    flex: 1;
+  }
+
+  .admin-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-8);
+    max-width: 640px;
+  }
+
+  .admin-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -1px;
+  }
+
+  .top-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+</style>

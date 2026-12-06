@@ -1,0 +1,98 @@
+---
+import type { ResourceRow } from '../lib/db/schema.ts';
+
+interface Props {
+  resource: ResourceRow;
+  coverUrl: string;
+  eager?: boolean;
+}
+
+const { resource, coverUrl, eager = false } = Astro.props;
+const metaParts = [resource.price_label, resource.format_label, resource.size_label]
+  .map((s) => s.trim())
+  .filter(Boolean);
+---
+
+<a href={`/r/${resource.slug}`} class="resource-card">
+  <div class="card-media">
+    {
+      coverUrl && (
+        <img
+          src={coverUrl}
+          alt={resource.title}
+          width="1200"
+          height="675"
+          loading={eager ? 'eager' : 'lazy'}
+        />
+      )
+    }
+  </div>
+  <h2 class="card-title">
+    {resource.title}<span class="accent-dot">.</span>
+  </h2>
+  {resource.tagline && <p class="card-tagline">{resource.tagline}</p>}
+  {
+    metaParts.length > 0 && (
+      <p class="meta-line card-meta">
+        {metaParts.map((part, idx) => (
+          <>
+            {idx > 0 && (
+              <span class="meta-sep" aria-hidden="true">
+                /
+              </span>
+            )}
+            <span>{part}</span>
+          </>
+        ))}
+      </p>
+    )
+  }
+</a>
+
+<style>
+  .resource-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .card-media {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--radius-image);
+    border: 1px solid var(--edge);
+    background-color: var(--card);
+    transition: border-color var(--duration) ease;
+  }
+
+  .resource-card:hover .card-media {
+    border-color: var(--primary);
+  }
+
+  .card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .card-title {
+    margin: var(--space-1) 0 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+    color: var(--foreground);
+  }
+
+  .card-tagline {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .card-meta {
+    margin: 0;
+  }
+</style>
